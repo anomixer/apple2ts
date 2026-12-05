@@ -699,6 +699,7 @@ let _epIgnoreUntil = 0
 let _epPerCol = 0            // bytes per dot column: 0 unknown, 1 = 8-pin, 3 = 24-pin
 let _epBand: EpBand | null = null
 let _epFinishedBand: EpBand | null = null
+let _epLineDots: number | null = null  // dot grid of the first bit image on this line
 let _epLastShape: { cols: number, rows: number, perCol: number } | null = null
 let _epBareHeader: number[] | null = null
 
@@ -715,6 +716,7 @@ function epsonReset()
   _epPerCol = 0
   _epBand = null
   _epFinishedBand = null
+  _epLineDots = null
   _epLastShape = null
   _epBareHeader = null
 }
@@ -742,10 +744,12 @@ function epsonAdvanceY(rows: number): boolean
     formFeed()
     _epX = 0
     _epY = 0
+    _epLineDots = null
     _epLastShape = null
     return true
   }
   _epY += rows
+  _epLineDots = null
   return false
 }
 
@@ -773,8 +777,28 @@ function epsonEndBand(band: EpBand)
   if (!_ctx || band.cols === 0)
     return
   const { cols, rows, perCol, data } = band
-  prerender()
   const pageDotsX = perCol === 3 ? 8 * EP24_DPI_X : 8 * (EP8_DPI_X_BY_MODE[band.mode] ?? EP8_DPI_X_DEFAULT)
+  let inked = false
+  for (let i = 0; i < data.length && !inked; i++)
+    inked = data[i] !== 0
+  // Driver v2.0 prints a bold line in two passes at two horizontal densities:
+  // its 640 column text band and a 1066 column band that carries the very same
+  // glyphs (one dot apart in dot count), each pass coming back to the left
+  // margin with a carriage return. The two dot grids are not the same size, so
+  // drawing the second pass at its own pitch prints a smaller copy of the line
+  // on top of the first one and shreds it - and the trailing duplicate in that
+  // band lands a couple of inches into the page. A reprint that arrives at the
+  // left margin of a line already printed at another density is therefore the
+  // bold pass of that line: the page keeps the first pass. A band with no ink
+  // (the one column band the driver uses to shift the head) still moves it, and
+  // a reprint on the same dense grid is left alone, so an ordinary double
+  // strike keeps its overprint.
+  if (inked && _epX === 0 && _epLineDots !== null && _epLineDots !== pageDotsX)
+  {
+    _epX += cols
+    return
+  }
+  prerender()
   const pageDotsY = perCol === 3 ? (_bmargin / _dpih) * EP24_DPI_Y : (_bmargin / _dpih) * EP8_DPI_Y
   const sx = _canvas.width / pageDotsX
   const sy = _canvas.height / pageDotsY
@@ -800,6 +824,8 @@ function epsonEndBand(band: EpBand)
     }
   }
   _ctx.restore()
+  if (inked)
+    _epLineDots = pageDotsX
   // The head steps forward by the width of the bit image it just printed.
   _epX += cols
 }
@@ -811,6 +837,7 @@ function epsonExecCommand(): boolean
   {
     case 0x40:  // ESC @ - initialize
       _epX = 0
+      _epLineDots = null
       _epLastShape = null
       break
     case 0x32:  // ESC 2 - 1/6 inch line spacing
@@ -916,6 +943,7 @@ function epsonFeedByte(b: number): boolean
       formFeed()
       _epX = 0
       _epY = 0
+      _epLineDots = null
       _epLastShape = null
       _epBareHeader = null
       return true

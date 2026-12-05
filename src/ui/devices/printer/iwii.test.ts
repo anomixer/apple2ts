@@ -237,4 +237,56 @@ describe("Epson ESC/P bit images", () => {
     expect(ink[2].y).toBeGreaterThan(ink[1].y)
     expect(ink[2].y - ink[1].y).toBeCloseTo(ink[1].y - ink[0].y, 0)
   })
+
+  // The v2.0 driver prints a bold line twice: once as a 640 column text band on
+  // the text grid and once as a 1066 column band on the double density grid,
+  // both from the left margin. The second pass is the same glyphs at a smaller
+  // dot pitch, so drawing it where its own grid puts it prints a shrunken copy
+  // over the first one and leaves its trailing duplicate in mid page. It has to
+  // be dropped instead - while the ordinary double strike, which shifts the
+  // head with a blank column band and reprints on the same grid, keeps both
+  // passes.
+  test("a bold pass at another density is dropped instead of shredding the line", () => {
+    const rects = epsonSetup()
+    write(bytes("\x1b*\x04\x01\x00"))       // ESC * 4 1 0: a column on the text grid
+    write(new Uint8Array([0x80]))
+    write(bytes("\r"))
+    write(bytes("\x1b*\x02\x01\x00"))       // the bold reprint, double density
+    write(new Uint8Array([0x80]))
+    write(bytes("\r"))
+
+    const ink = inkRects(rects)
+    expect(ink).toHaveLength(1)
+    expect(ink[0].x).toBe(0)
+    expect(ink[0].w).toBeCloseTo(8, 1)
+  })
+
+  test("the blank column band that shifts a bold strike still moves the head", () => {
+    const rects = epsonSetup()
+    write(bytes("\x1b*\x04\x01\x00"))
+    write(new Uint8Array([0x80]))
+    write(bytes("\r"))
+    write(bytes("\x1b*\x02\x01\x00"))       // one blank column: the bold shift
+    write(new Uint8Array([0x00]))
+    write(bytes("\x1b*\x04\x01\x00"))       // the second strike, one column on
+    write(new Uint8Array([0x80]))
+
+    const ink = inkRects(rects)
+    expect(ink.map((r) => Math.round(r.x))).toEqual([0, 8])
+    expect(ink[0].y).toBeCloseTo(ink[1].y, 0)
+  })
+
+  test("a new line prints at the left margin again", () => {
+    const rects = epsonSetup()
+    write(bytes("\x1b*\x04\x01\x00"))
+    write(new Uint8Array([0x80]))
+    write(bytes("\r\n"))
+    write(bytes("\x1b*\x04\x01\x00"))
+    write(new Uint8Array([0x80]))
+
+    const ink = inkRects(rects)
+    expect(ink).toHaveLength(2)
+    expect(ink.map((r) => Math.round(r.x))).toEqual([0, 0])
+    expect(ink[1].y - ink[0].y).toBeCloseTo(64, 0)
+  })
 })
