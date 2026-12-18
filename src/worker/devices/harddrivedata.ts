@@ -483,10 +483,13 @@ const processSmartPortAccess = () => {
       setCarry()
       return
   }
+  // Extra volumes (units 3+) all come from drive 2's media, and a mirror shares
+  // drive 2's live image; report their block accesses on drive 2's state so the
+  // S7,D2 drive indicator (last block / motor) follows activity on C..G too.
   const extra = getExtraSmartPortUnit(unitNumber)
   const ds = hasSmartPortDrive(unitNumber) && unitNumber <= SP_DRIVE_UNITS
     ? getHardDriveState(unitNumber)
-    : extra?.mirrorOfUnit ? getHardDriveState(extra.mirrorOfUnit) : undefined
+    : extra ? getHardDriveState(extra.mirrorOfUnit ?? 2) : undefined
   if (ds) {
     ds.motorRunning = true
     if (accessedBlock >= 0) ds.status = ` ${toHex(accessedBlock, 4)}`

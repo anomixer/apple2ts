@@ -1,4 +1,4 @@
-import { doSetEmuDriveNewData, getHardDriveData } from "./drivestate"
+import { doSetEmuDriveNewData, getHardDriveData, getHardDriveState } from "./drivestate"
 import { resetExtraSmartPortUnits, setExtraSmartPortUnits } from "./harddriveextra"
 import { processInstruction } from "../cpu6502"
 import { isCarry, setPC, s6502 } from "../instructions"
@@ -59,9 +59,10 @@ afterEach(() => {
 // the final PC. The stack frame mimics a caller's JSR: it stores the address
 // the caller will resume at minus one. The slot firmware must consume the
 // inline parameter bytes below that saved address before RTS.
-const callSmartPortDriver = (extended: boolean, stale07F8?: number) => {
+const callSmartPortDriver = (extended: boolean, stale07F8?: number, unit = 1, setup?: () => void) => {
   memorySetForTests()
   mountTestDrive()
+  setup?.()
   if (stale07F8 !== undefined) memSet(0x07F8, stale07F8)
   const inlineStart = 0x0F55
   const savedAddr = inlineStart - 1
@@ -79,7 +80,7 @@ const callSmartPortDriver = (extended: boolean, stale07F8?: number) => {
   }
   // Parameter list: count, unit, buffer, block (extended uses 32-bit fields).
   memSet(0x0F70, 3)
-  memSet(0x0F71, 1)
+  memSet(0x0F71, unit)
   memSet(0x0F72, 0x00)
   memSet(0x0F73, 0x1D)
   if (extended) {
@@ -167,6 +168,22 @@ test("slot 7 SmartPort firmware entry restores the slot firmware page at $07F8",
   expect(pc).toBe(0x0F58)
   expect(buffer).toEqual(blockPattern(3))
   expect(memGet(0x07F8, false)).toBe(0xC7)
+})
+
+// Extra volumes live on their own SmartPort units (3+), so GS/OS can read C..G
+// directly without touching unit 2. Report those accesses on drive 2's state
+// so the S7,D2 drive indicator (last block) follows the standby volume too.
+test("SmartPort read on a standby extra unit updates drive 2's status", () => {
+  const extra = Uint8Array.from({length: 512 * 24}, (_, i) => (i * 7 + 3) & 0xFF)
+  const { pc, buffer } = callSmartPortDriver(false, undefined, 3, () =>
+    setExtraSmartPortUnits([{unit: 3, filename: "C.hdv", data: extra}]))
+  try {
+    expect(pc).toBe(0x0F58)
+    expect(buffer).toEqual(extra.slice(3 * 512, 4 * 512))
+    expect(getHardDriveState(2).status.trim()).toBe("0003")
+  } finally {
+    resetExtraSmartPortUnits()
+  }
 })
 
 // Standby volumes from drive 2 are published on units 3+, taking over unit 3

@@ -132,6 +132,8 @@ test("a drive-2 standby volume on unit 3 takes over the built-in /A2TS volume", 
     expect(get32(PB + 14)).toBe(8)
     expect(callCard(2, 3, 2, 512)).toBe(0)
     expect(readBuffer(512)).toEqual(data.slice(1024, 1536))
+    // Accessing a standby extra unit is shown on drive 2's S7,D2 indicator.
+    expect(getHardDriveState(2).status.trim()).toBe("0002")
     expect(callCard(3, 3, 1, 512)).toBe(0)
     expect(data.slice(512, 1024)).toEqual(readBuffer(512))
   } finally {

@@ -115,7 +115,9 @@ const isOnline = (unit: number) => {
 }
 
 const showAccess = (unit: number, block: number) => {
-  const targetUnit = getExtraSmartPortUnit(unit)?.mirrorOfUnit ?? unit
+  // Standby extra units (3+) belong to drive 2; show their accesses on S7,D2.
+  const extra = getExtraSmartPortUnit(unit)
+  const targetUnit = extra?.mirrorOfUnit ?? (unit > 2 ? 2 : unit)
   if (targetUnit !== 1 && targetUnit !== 2) return
   const ds = getHardDriveState(targetUnit)
   ds.motorRunning = true
