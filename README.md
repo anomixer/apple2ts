@@ -48,6 +48,7 @@ Apple2TS provides full emulation for 5.25" floppy drives, the IIgs's built-in 3.
   - **Click on Badge**: Directly opens the quick-swap popup menu listing all mounted standby disks for instant selection.
   - **Drive Menu**: Under the drive's main dropdown menu, access the "Standby Disks" submenu to select disks, "Load Additional Disk(s)..." to append disks to the active drive, or "Eject All Disks" / "Save All Disks".
   - **Insert Blank Disk**: Inserts a bootable ProDOS 2.4.3 welcome disk into the drive that was clicked: an 800 KB 3.5" `blank.2mg` on the IIgs slot-5 bays, the 5.25" `blank.woz` elsewhere.
+- **SmartPort multi-volume guests (What is the Apple IIGS? launcher)**: on an Apple IIgs, mounting `A_Boot.po` in `S7,D1` and the B–G volume images as a swapper set in `S7,D2` exposes the volumes as SmartPort units 1–7 (`A`–`G`), so the launcher mounts each volume directly; a drive-2 quick-swap mirrors the new active media onto a spare unit so GS/OS's "Please insert the disk" retry finds it without a reboot. Slot 7's disk firmware also restores the `$07F8` firmware page before every call, which GS/OS's boot stub needs to load `/SYSTEM/START.GS.OS`.
 - **Write-Back & Dirty Disks**:
   - Modified disks are visually indicated in red with an asterisk (`*`).
   - **Write Protect**: The drive's Write Protect checkbox stops writes to the disk. For `.2mg` images it is tied to the 2IMG header's media-lock flag, so ticking or clearing the box updates that flag in the mounted image.
